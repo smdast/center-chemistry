@@ -1,4 +1,4 @@
-// Google Identity Services token model. Never persist credentials.
+// Short-lived Google access tokens stay in this tab's session, outside study records.
 const driveSync=(()=>{
  const clientId='236295150837-70f1hpujq5ohcas6b4ua57d5flhv32hd.apps.googleusercontent.com'
  const scope='https://www.googleapis.com/auth/drive.appdata'
@@ -7,6 +7,43 @@ const driveSync=(()=>{
  const button=$('#cloud'),active=key+'.active'
  let auth=null,connecting=false,running=false,again=false,timer,loadPromise,lastSync='',status='',epoch=0
  const cache=new Map()
+ const sessionKey=key+'.googleSession'
+ function forget(){
+  auth=null
+  try{sessionStorage.removeItem(sessionKey)}catch{}
+ }
+ function remember(a,k){
+  try{sessionStorage.setItem(sessionKey,JSON.stringify({k,token:a.token,until:a.until}))}catch{}
+ }
+ function resume(){
+  if(storageKey!==key&&location.origin==='https://smdast.github.io'){
+   try{
+    const saved=JSON.parse(sessionStorage.getItem(sessionKey))
+    if(saved?.k===storageKey&&saved.token&&Number.isFinite(saved.until)&&saved.until>Date.now()){
+     auth={token:saved.token,until:saved.until,epoch,verify:true}
+     sync()
+     return
+    }
+   }catch{}
+  }
+  forget()
+  announce(storageKey===key?'Google同期':'同期を再開')
+  if(storageKey!==key&&navigator.onLine)loadGoogle().catch(()=>{})
+ }
+ function expire(){
+  forget()
+  announce('同期を再開')
+  if(dialog.open&&$('#syncDetail'))panel()
+  else if(navigator.onLine)loadGoogle().catch(()=>{})
+ }
+ function loadGoogle(){
+  if(typeof google!=='undefined'&&google.accounts?.oauth2)return Promise.resolve()
+  return loadPromise??=new Promise((resolve,reject)=>{
+   const s=document.createElement('script')
+   s.src='https://accounts.google.com/gsi/client'
+   s.onload=resolve;s.onerror=reject;document.head.append(s)
+  }).catch(e=>{loadPromise=null;throw e})
+ }
  function announce(s){
   status=s
   button.textContent=s
@@ -14,7 +51,7 @@ const driveSync=(()=>{
   if(detail)detail.textContent=s+(lastSync?'　最終成功 '+lastSync:'')
  }
  function reset(){
-  auth=null;epoch++;connecting=false;lastSync='';cache.clear();clearTimeout(timer)
+  forget();epoch++;connecting=false;lastSync='';cache.clear();clearTimeout(timer)
  }
  function profile(){
   try{return localStorage.getItem(active)||''}catch{return ''}
@@ -35,7 +72,7 @@ const driveSync=(()=>{
   popup('<h2>Google同期</h2><p id="syncDetail" role="status"></p><p id="account"></p>'+
    (location.origin!=='https://smdast.github.io'?'<p>同期は<a href="https://smdast.github.io/center-chemistry/">公開サイト</a>で利用できます。ローカルの記録は「記録の管理」から移せます。</p>':
    '<p>同じGoogleアカウントで接続すると、解答履歴・復習対象・保存した問題をGoogleドライブのアプリ専用領域で共有できます。</p>'+
-   '<p>接続中は解答・保存のたびに送信し、画面に戻ったときと約1分ごとに更新します。再読み込み後や認証の期限切れ後は再接続してください。</p>'+
+   '<p>接続中は解答・保存のたびに同期します。同じタブでの再読み込み時は有効な接続を復元します。期限切れやアプリの終了後は「同期を再開」を押してください。未送信の記録もまとめて同期します。</p>'+
    (auth?'<button class="primary" id="pull">今すぐ同期</button>':'<button class="primary" id="login">Googleアカウントで接続</button>')+
    (linked?' <button id="logout">ログアウト</button><p>ログアウトすると端末のみの記録に戻ります。未送信の記録は同じアカウントへの再接続時に同期されます。</p>':''))+
    '<p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>')
@@ -47,13 +84,8 @@ const driveSync=(()=>{
    const login=$('#login')
    login.disabled=true
    login.textContent='Google認証を読み込み中…'
-   loadPromise??=new Promise((resolve,reject)=>{
-    let s=document.createElement('script')
-    s.src='https://accounts.google.com/gsi/client'
-    s.onload=resolve;s.onerror=reject;document.head.append(s)
-   })
-   loadPromise.then(()=>{
-    login.textContent='Googleアカウントで接続';login.disabled=false;login.onclick=connect
+   loadGoogle().then(()=>{
+    login.textContent=linked?'同期を再開':'Googleアカウントで接続';login.disabled=false;login.onclick=connect
    }).catch(()=>{loadPromise=null;announce('認証の読込失敗');login.textContent='閉じて再度お試しください'})
   }
  }
@@ -64,14 +96,17 @@ const driveSync=(()=>{
   return response.json()
  }
  function connect(){
-  if(connecting)return
+  if(connecting||auth)return
+  const previous=profile()
+  const email=previous&&localStorage.getItem(previous+'.label')
+  const hint=email&&email.includes('@')?{login_hint:email}:{}
   connecting=true
   const generation=++epoch
   announce('接続中…')
   const failed=()=>{if(generation===epoch){connecting=false;announce('接続できませんでした')}}
   try{
    google.accounts.oauth2.initTokenClient({
-    client_id:clientId,scope,include_granted_scopes:false,error_callback:failed,
+    client_id:clientId,scope,...hint,include_granted_scopes:false,error_callback:failed,
     callback:async res=>{
      if(generation!==epoch)return
      if(!res.access_token||res.error)return failed()
@@ -81,6 +116,12 @@ const driveSync=(()=>{
       if(generation!==epoch)return
       if(!user?.permissionId)throw Error('user')
       const k=key+'.drive.'+user.permissionId,label=user.emailAddress||user.displayName||'選択したGoogleアカウント'
+      if(previous&&previous!==k){
+       connecting=false;announce('アカウントを確認')
+       panel()
+       $('#syncDetail').textContent='前回と異なるアカウントです。切り替える場合はログアウトしてください。'
+       return
+      }
       const guest=readRecords(key)
       let value=readRecords(k)
       if(Object.keys(guest).length&&!localStorage.getItem(k+'.imported')){
@@ -92,10 +133,13 @@ const driveSync=(()=>{
       }
       localStorage.setItem(k+'.label',label)
       localStorage.setItem(active,k)
-      switchTo(k);auth=a;connecting=false;sync()
+      if(previous===k){
+       if(dialog.open&&$('#syncDetail'))dialog.close()
+      }else switchTo(k)
+      auth=a;remember(a,k);connecting=false;sync()
      }catch{failed()}
     }
-   }).requestAccessToken({prompt:'select_account'})
+   }).requestAccessToken({prompt:previous?'':'select_account'})
   }catch{failed()}
  }
  function updateUI(){
@@ -126,6 +170,12 @@ const driveSync=(()=>{
  async function cycle(a,k){
   const valid=()=>a===auth&&storageKey===k&&profile()===k
   if(!valid())return
+  if(a.verify){
+   const {user}=await api(a,base+'about?fields=user(permissionId)')
+   if(!valid())return
+   if(!user?.permissionId||key+'.drive.'+user.permissionId!==k)throw Error('401')
+   a.verify=false
+  }
   const device=localStorage.getItem(k+'.device')||uid()
   localStorage.setItem(k+'.device',device)
   const name='chem-v1-'+device+'.json',list=await files(a)
@@ -162,7 +212,7 @@ const driveSync=(()=>{
  async function sync(){
   if(!auth)return
   if(running){again=true;return}
-  if(Date.now()>=auth.until){auth=null;announce('再接続が必要');if(dialog.open&&$('#syncDetail'))panel();return}
+  if(Date.now()>=auth.until){expire();return}
   if(!navigator.onLine){announce('オフライン');return}
   const a=auth,k=storageKey
   running=true;announce('同期中…')
@@ -171,7 +221,7 @@ const driveSync=(()=>{
    else await cycle(a,k)
   }catch(e){
    if(auth===a){
-    if(e.message==='401'){auth=null;announce('再接続が必要');if(dialog.open&&$('#syncDetail'))panel()}
+    if(e.message==='401')expire()
     else announce(e.message==='403'?'権限を確認':'同期待ち・再試行')
    }
   }finally{running=false;if(again){again=false;sync()}}
@@ -180,19 +230,22 @@ const driveSync=(()=>{
   if(!auth)return
   announce('同期待ち');clearTimeout(timer);timer=setTimeout(sync,450)
  }
- button.onclick=panel
+ button.onclick=()=>{
+  if(!auth&&status==='同期を再開'&&navigator.onLine&&typeof google!=='undefined'&&google.accounts?.oauth2)connect()
+  else panel()
+ }
  addEventListener('online',sync)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
  addEventListener('storage',e=>{
   if(e.key===active||e.key===null){
    reset()
    const k=profile()
-   switchTo(k||key);announce(k?'再接続が必要':'Google同期')
+   switchTo(k||key);resume()
   }else if(e.key===storageKey){
    db=combine(db,readRecords(storageKey));updateUI()
   }
  })
  setInterval(()=>{if(!document.hidden)sync()},60000)
- announce(storageKey===key?'Google同期':'再接続が必要')
+ resume()
  return {changed,panel}
 })()

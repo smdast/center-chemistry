@@ -1,4 +1,4 @@
-const version='chem-shell-01', images='chem-images-01'
+const version='chem-shell-02', images='chem-images-01'
 const scope=self.registration.scope
 const files=['index.html','privacy.html','mobile.css','style.css','theme.css','fonts.css','questions.js','art.js','records.js','app.js','sync.js','pwa.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']
 for(const subset of ['latin','latin-ext'])for(const weight of [400,500,600,700])files.push('fonts/figtree-'+subset+'-'+weight+'-normal.woff2')

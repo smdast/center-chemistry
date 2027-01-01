@@ -21,6 +21,7 @@ function dashboard(){
  const done=questions.filter(last).length,good=questions.filter(correct).length,miss=done-good,all=questions.length
  main.innerHTML=`<section class="hero"><div><div class="eyebrow">センター試験　／　化学Ⅰ・化学　 2011 – 2020</div><h1>${tabs[tab]}</h1><p>${['分野を選んで、過去問を一問ずつ解いてみましょう。','正解すると「要復習」から外れます。過去の誤答はいつでも解き直せます。','同じ問題に何度挑戦しても、すべての解答が記録されます。'][tab]}</p></div><div class="summary"><div class="ring" style="--p:${100*done/all}%"><strong>${pct(done,all)}%</strong></div><div>回答済み<strong>${done}<small> / ${all}</small></strong></div><div>正解済み<strong>${good}</strong></div><button onclick="home(1)">要復習<strong>${miss}</strong></button></div></section>`
  if(tab===2){stats();return}
+ if(tab===0)main.innerHTML+=`<div class="quick">${done<all?`<button class="primary" onclick="freshPractice()">未回答から始める ${icon('arrow')}</button>`:''}<div class="bar"><h2>分野を選ぶ</h2><button onclick="home(0);$('#list').scrollIntoView()">全問題を見る ${icon('arrow')}</button></div></div>`
  if(tab===0)main.innerHTML+='<section class="cards">'+cats.map((s,i)=>{
  let a=questions.filter(x=>x.c===i)
  return `<button onclick="setCat(${i})" style="--bg:${colors[i]};--ink:${ink[i]}" aria-pressed="${cat===i}"><div class="drawing"><span>0${i+1}</span>${art(i)}</div><div class="pad"><h3>${s}${icon('arrow')}</h3><small>正解済み　${a.filter(correct).length} / ${a.length} 問</small>${progress(a)}</div></button>`
@@ -44,6 +45,29 @@ function listing(){
  </div><div class="sheet">${queue.map((x,i)=>`<div class="row"><button class="open" onclick="start(${i})"><span class="tag" style="background:${colors[x.c]}">${cats[x.c]}</span><strong>${x.t}</strong><span class="meta">${info(x)}</span><span class="status ${wrong(x)?'bad':correct(x)?'good':''}">${wrong(x)?'要復習':correct(x)?'正解済み':'未回答'}</span></button><button class="mark" aria-label="保存" aria-pressed="${star(x)}" onclick="mark(${i})">${icon('save',star(x))}</button></div>`).join('')||`<div class="empty">${tab===1&&mode===2?'要復習の問題はありません。間違えた問題はここに追加されます。':'条件に合う問題がありません。'}<br><button onclick="home(0)">分野別演習へ</button></div>`}</div>`
 }
 function mark(i){let x=queue[i];rec(x).star=!star(x);rec(x).starAt=Math.max(Date.now(),(rec(x).starAt||0)+1);save();if(q){let b=$('.mark');b.innerHTML=icon('save',star(q))+(star(q)?'保存済み':'保存');b.setAttribute('aria-pressed',star(q))}else listing()}
+function freshPractice(){
+ cat=-1;topic=year='';mode=1;listing()
+ if(queue.length)start()
+}
+function jumpLabel(){
+ const rect=$('#answers').getBoundingClientRect()
+ if(scrollY<5&&rect.bottom<$('.study .actions').getBoundingClientRect().top)return '問題を拡大'
+ return scrollY>4&&rect.top<innerHeight-100?'↑ 問題へ':'↓ 解答へ'
+}
+function jumpTo(){
+ if(graded)return show()
+ const label=jumpLabel()
+ if(label==='問題を拡大')zoom(q.id)
+ else if(label==='↑ 問題へ')scrollTo(0,0)
+ else $('#answers').scrollIntoView()
+}
+function updateJump(){
+ if(!q||graded||innerWidth>680)return
+ const button=$('.jump'),label=jumpLabel()
+ if(button&&button.textContent!==label)button.textContent=label
+}
+addEventListener('scroll',updateJump,{passive:true})
+addEventListener('resize',updateJump)
 function start(i=0,random=false){
  if(random){for(let j=queue.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[queue[j],queue[k]]=[queue[k],queue[j]]}}
  idx=i;show()
@@ -52,8 +76,12 @@ function show(){
  q=queue[idx];graded=false;picks=[];scrollTo(0,0)
  main.innerHTML=`<div class="bar exercise"><button onclick="leave()">← 一覧へ</button><b>${idx+1} / ${queue.length} 問</b><button class="mark" aria-pressed="${star(q)}" onclick="mark(idx)">${icon('save',star(q))}${star(q)?'保存済み':'保存'}</button></div>
  <div class="study"><section class="paper"><div class="bar"><div><small>${info(q)}</small><h2>${q.t}</h2></div><button onclick="zoom('t'+q.id.slice(0,2))">原子量表</button><button aria-label="問題を拡大" onclick="zoom(q.id)">${icon('expand')}</button></div><img onclick="zoom(q.id)" src="img/${q.id}.webp" alt="${info(q)} ${q.t}の問題"></section>
- <aside><div id="answers"></div><div id="result" aria-live="polite"></div><div class="actions"><button onclick="idx--;show()" ${idx?'':'disabled'}>前の問題</button><button class="primary" onclick="next()">${idx+1===queue.length?'一覧に戻る':'次の問題'} ${icon('arrow')}</button></div></aside></div>`
+ <aside><div id="answers"></div><div id="result" aria-live="polite"></div><div class="actions"><button onclick="idx--;show()" ${idx?'':'disabled'}>前の問題</button><button class="jump" onclick="jumpTo()">↓ 解答へ</button><button class="primary" onclick="next()">${idx+1===queue.length?'一覧に戻る':'次の問題'} ${icon('arrow')}</button></div></aside></div>`
  controls()
+ if(typeof window!=='undefined'){
+  $('.paper img').addEventListener('load',updateJump)
+  updateJump()
+ }
 }
 function leave(){let id=q.id;dashboard();let i=queue.findIndex(x=>x.id===id);document.querySelectorAll('.row')[i]?.scrollIntoView({block:'center'});if(i<0)scrollTo(0,0)}
 function next(){if(idx+1===queue.length)leave();else{idx++;show()}}
@@ -76,7 +104,10 @@ function choose(i,v){
  $('#result').innerHTML=`<div class="feedback ${ok?'good':'bad'}">${ok?'正解！':'不正解'}　正答　${[...q.a].join(' ・ ')}</div><small>あなたの解答　${picks.join(' ・ ')}　／　${log(q).length} 回目</small><h3>考え方</h3><p>${q.e[0]}</p>${diagram(q)}${q.e.slice(1).map(s=>'<div class="formula">'+s+'</div>').join('')}<button onclick="show()">もう一度解く</button>`
  }
  controls()
- if(graded)$('#result').scrollIntoView({block:'nearest'})
+ if(graded){
+  $('.jump').textContent='解き直す'
+  $('#result').scrollIntoView({block:typeof window!=='undefined'&&innerWidth<=680?'start':'nearest'})
+ }
 }
 function stats(){
  let events=questions.flatMap(x=>log(x).map(z=>({...z,x}))).sort((a,b)=>b.time-a.time),ok=events.filter(e=>e.ok).length
@@ -85,7 +116,17 @@ function stats(){
 function popup(html){$('dialog section').innerHTML=html;dialog.showModal();dialog.scrollTop=0}
 function zoom(id){popup(`<img class="zoom" onclick="this.classList.toggle('full')" src="img/${id}.webp" alt="資料の拡大表示">`)}
 function settings(){
- popup(`<h2>記録の管理</h2><button onclick="driveSync.panel()">Google同期の設定</button><p>履歴と保存済みの問題はこの端末のブラウザに残ります。別の端末に移す場合は、ファイルに書き出してください。</p><button class="primary" onclick="backup()">記録をダウンロード</button><p>記録ファイルを読み込むと現在の記録と統合します。同期中はGoogleドライブにも反映されます。</p><input type="file" accept=".json" onchange="restore(this.files[0])">`)
+ popup(`<h2>設定</h2>
+ <button onclick="driveSync.panel()">Google同期の設定</button>
+ ${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':`<h3>ホーム画面に追加</h3>
+ <button id="installApp" class="primary" onclick="installApp()" ${installEvent?'':'hidden'}>アプリをインストール</button>
+ <p>iPhoneではSafariの共有メニュー、AndroidではChromeの「︙」から「ホーム画面に追加」を選べます。</p>`}
+ <h3>オフライン演習</h3>
+ <p>この端末に問題画像と原子量表を保存します。アプリで使う場合はホーム画面から起動して保存してください。</p>
+ <button id="offlineSave" class="primary" onclick="downloadAll()">全問を保存（約16 MB）</button>
+ <p role="status" id="offlineStatus"></p>
+ <h3>記録の管理</h3><button onclick="backup()">記録をダウンロード</button><p>記録ファイルを読み込むと現在の記録と統合します。同期中はGoogleドライブにも反映されます。</p><input aria-label="記録を読み込む" type="file" accept=".json" onchange="restore(this.files[0])">`)
+ checkOffline()
 }
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,db})],{type:'application/json'}));a.download='chem-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function restore(file){

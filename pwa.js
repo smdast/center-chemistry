@@ -1,0 +1,73 @@
+let installEvent,downloading=false,offlineStatus=''
+addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault()
+ installEvent=event
+ if($('#installApp'))$('#installApp').hidden=false
+})
+addEventListener('appinstalled',()=>{
+ installEvent=null
+ if($('#installApp'))$('#installApp').hidden=true
+})
+async function installApp(){
+ if(!installEvent)return
+ const prompt=installEvent
+ installEvent=null
+ await prompt.prompt()
+ if($('#installApp'))$('#installApp').hidden=true
+}
+const imagePaths=[...questions.map(x=>'img/'+x.id+'.webp'),...range(10).map(i=>'img/t'+(11+i)+'.webp')]
+function progressMessage(s){
+ offlineStatus=s
+ if($('#offlineStatus'))$('#offlineStatus').textContent=s
+}
+async function remainingImages(){
+ const cache=await caches.open('chem-images-01')
+ const saved=new Set((await cache.keys()).map(r=>r.url))
+ return imagePaths.filter(p=>!saved.has(new URL(p,document.baseURI).href))
+}
+async function checkOffline(){
+ const button=$('#offlineSave')
+ if(!button)return
+ button.disabled=true
+ if(downloading){progressMessage(offlineStatus);return}
+ try{
+  if(!navigator.serviceWorker?.controller){
+   progressMessage('オフライン機能の準備中です。通信環境を確認し、再読み込みしてください。')
+   return
+  }
+  const left=(await remainingImages()).length
+  progressMessage(left?'画像 '+(imagePaths.length-left)+' / '+imagePaths.length+' 枚を保存済み':'全297問と原子量表を保存済みです。オフラインで演習できます。')
+  button.disabled=!left
+ }catch{progressMessage('このブラウザでは画像を保存できません。')}
+}
+async function downloadAll(){
+ if(downloading)return
+ downloading=true
+ $('#offlineSave').disabled=true
+ try{
+  const cache=await caches.open('chem-images-01'),pending=await remainingImages()
+  let done=imagePaths.length-pending.length
+  async function worker(){
+   while(pending.length){
+    const path=pending.pop()
+    try{
+     const res=await fetch(path)
+     if(!res.ok)throw Error()
+     if(!await cache.match(path))await cache.put(path,res)
+     progressMessage('保存中　'+(++done)+' / '+imagePaths.length+' 枚')
+    }catch{pending.length=0}
+   }
+  }
+  await Promise.all(range(5).map(worker))
+  if((await remainingImages()).length)throw Error()
+  downloading=false
+  await checkOffline()
+ }catch{
+  progressMessage('保存を中断しました。通信と空き容量を確認して再開してください。')
+  if($('#offlineSave'))$('#offlineSave').disabled=false
+ }finally{downloading=false}
+}
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ navigator.serviceWorker.addEventListener('controllerchange',checkOffline)
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>progressMessage('オフライン機能を開始できませんでした。'))
+}

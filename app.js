@@ -2,8 +2,9 @@ const $=s=>document.querySelector(s),main=$('main'),dialog=$('dialog'),cats=['�
 questions.sort((a,b)=>b.id.slice(0,2)-a.id.slice(0,2)||a.id.split('-')[1]-b.id.split('-')[1]||a.id.split('-')[2]-b.id.split('-')[2])
 let db={},tab=0,cat=-1,year='',mode=0,topic='',queue=[],idx=0,q,picks=[],graded=false
 const warn=()=>$('#warn').textContent='記録を保存できません。ブラウザの保存設定を確認し、記録をダウンロードしてください。'
-try{db=JSON.parse(localStorage.getItem(key))||{}}catch{warn()}
-function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{warn()}}
+let storageKey=key
+try{storageKey=localStorage.getItem(key+'.active')||key;db=readRecords(storageKey)}catch{warn()}
+function save(){try{db=combine(db,readRecords(storageKey));localStorage.setItem(storageKey,JSON.stringify(db));driveSync.changed()}catch{warn()}}
 const rec=x=>db[x.id]??={log:[],star:false},log=x=>rec(x).log,last=x=>log(x).at(-1),wrong=x=>last(x)?.ok===false,star=x=>rec(x).star,correct=x=>last(x)?.ok===true
 const info=x=>{let [y,g,n]=x.id.split('-');return '20'+y+'年　第'+g+'問　解答 '+n+(x.a.length>1?'–'+(+n+x.a.length-1):'')}
 const pct=(a,b)=>b?Math.round(a/b*1000)/10:0
@@ -42,7 +43,7 @@ function listing(){
  ${tab===0?`<select aria-label="解答状況" onchange="mode=+this.value;listing()">${opts(choices.map(i=>[i,i?modes[i]:'全解答状況']),mode)}</select>`:''}
  </div><div class="sheet">${queue.map((x,i)=>`<div class="row"><button class="open" onclick="start(${i})"><span class="tag" style="background:${colors[x.c]}">${cats[x.c]}</span><strong>${x.t}</strong><span class="meta">${info(x)}</span><span class="status ${wrong(x)?'bad':correct(x)?'good':''}">${wrong(x)?'要復習':correct(x)?'正解済み':'未回答'}</span></button><button class="mark" aria-label="保存" aria-pressed="${star(x)}" onclick="mark(${i})">${icon('save',star(x))}</button></div>`).join('')||`<div class="empty">${tab===1&&mode===2?'要復習の問題はありません。間違えた問題はここに追加されます。':'条件に合う問題がありません。'}<br><button onclick="home(0)">分野別演習へ</button></div>`}</div>`
 }
-function mark(i){let x=queue[i];rec(x).star=!star(x);save();if(q){let b=$('.mark');b.innerHTML=icon('save',star(q))+(star(q)?'保存済み':'保存');b.setAttribute('aria-pressed',star(q))}else listing()}
+function mark(i){let x=queue[i];rec(x).star=!star(x);rec(x).starAt=Math.max(Date.now(),(rec(x).starAt||0)+1);save();if(q){let b=$('.mark');b.innerHTML=icon('save',star(q))+(star(q)?'保存済み':'保存');b.setAttribute('aria-pressed',star(q))}else listing()}
 function start(i=0,random=false){
  if(random){for(let j=queue.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[queue[j],queue[k]]=[queue[k],queue[j]]}}
  idx=i;show()
@@ -71,7 +72,7 @@ function choose(i,v){
  if(picks.filter(Boolean).length===q.a.length){
  graded=true
  let answer=picks.join(''),ok=(q.u?[...answer].sort().join(''):answer)===(q.u?[...q.a].sort().join(''):q.a)
- log(q).push({time:Date.now(),ok,answer});save();head()
+ log(q).push({id:uid(),time:Date.now(),ok,answer});save();head()
  $('#result').innerHTML=`<div class="feedback ${ok?'good':'bad'}">${ok?'正解！':'不正解'}　正答　${[...q.a].join(' ・ ')}</div><small>あなたの解答　${picks.join(' ・ ')}　／　${log(q).length} 回目</small><h3>考え方</h3><p>${q.e[0]}</p>${diagram(q)}${q.e.slice(1).map(s=>'<div class="formula">'+s+'</div>').join('')}<button onclick="show()">もう一度解く</button>`
  }
  controls()
@@ -84,17 +85,15 @@ function stats(){
 function popup(html){$('dialog section').innerHTML=html;dialog.showModal();dialog.scrollTop=0}
 function zoom(id){popup(`<img class="zoom" onclick="this.classList.toggle('full')" src="img/${id}.webp" alt="資料の拡大表示">`)}
 function settings(){
- popup(`<h2>記録の管理</h2><p>履歴と保存済みの問題はこの端末のブラウザに残ります。別の端末に移す場合は、ファイルに書き出してください。</p><button class="primary" onclick="backup()">記録をダウンロード</button><p>記録ファイルを読み込むと、現在の記録を置き換えます。</p><input type="file" accept=".json" onchange="restore(this.files[0])">`)
+ popup(`<h2>記録の管理</h2><button onclick="driveSync.panel()">Google同期の設定</button><p>履歴と保存済みの問題はこの端末のブラウザに残ります。別の端末に移す場合は、ファイルに書き出してください。</p><button class="primary" onclick="backup()">記録をダウンロード</button><p>記録ファイルを読み込むと現在の記録と統合します。同期中はGoogleドライブにも反映されます。</p><input type="file" accept=".json" onchange="restore(this.files[0])">`)
 }
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,db})],{type:'application/json'}));a.download='chem-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function restore(file){
  if(!file)return
- try{let x=JSON.parse(await file.text());if(x.v!==1||!x.db||Array.isArray(x.db)||typeof x.db!=='object')throw Error()
- for(let [id,r] of Object.entries(x.db)){
- let item=questions.find(z=>z.id===id)
- if(!item||typeof r.star!=='boolean'||!Array.isArray(r.log)||!r.log.every(z=>Number.isFinite(z.time)&&typeof z.ok==='boolean'&&typeof z.answer==='string'&&/^[1-9]+$/.test(z.answer)&&z.answer.length===item.a.length))throw Error()
- }
- if(confirm('現在の記録をファイルの内容に置き換えますか？')){db=x.db;save();dialog.close();home(2)}
+ const k=storageKey
+ try{
+  const restored=unpack(JSON.parse(await file.text()))
+  if(k===storageKey&&confirm('現在の記録に追加しますか？ 同じ解答履歴は重複しません。')){db=combine(db,restored);save();dialog.close();home(2)}
  }catch{alert('この記録ファイルは読み込めません。')}
 }
 home(0)

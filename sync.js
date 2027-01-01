@@ -28,6 +28,7 @@ export const cats = [
 questions.sort(
   (a, b) =>
     b.id.slice(0, 2) - a.id.slice(0, 2) ||
+    Number(a.id.endsWith("-r")) - Number(b.id.endsWith("-r")) ||
     a.id.split("-")[1] - b.id.split("-")[1] ||
     a.id.split("-")[2] - b.id.split("-")[2],
 );
@@ -63,7 +64,7 @@ const info = (x) => {
   return (
     "20" +
     y +
-    "年　第" +
+    (x.id.endsWith("-r") ? "年 追試　第" : "年 本試　第") +
     g +
     "問　解答 " +
     n +

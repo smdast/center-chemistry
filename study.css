@@ -600,3 +600,47 @@ aside {
     padding-inline: 12px;
   }
 }
+
+.structures {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.structures small {
+  line-height: 1.65;
+}
+.molecules {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.molecules button {
+  cursor: zoom-in;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 12px;
+  border: 0;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  color: inherit;
+  font-weight: 600;
+  font-size: 14px;
+}
+.molecules img {
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 320 / 155;
+  border-radius: 9px;
+}
+html[data-theme="dark"] .molecules img {
+  filter: invert(1) hue-rotate(180deg);
+}
+.result .formula {
+  font-weight: 500;
+  line-height: 1.85;
+  line-break: strict;
+  text-wrap: pretty;
+}

@@ -24,8 +24,10 @@ export async function installApp() {
 }
 const imagePaths = [
   ...questions.map((x) => "img/" + x.id + ".webp"),
+  ...range(9).map((i) => "img/t" + (12 + i) + "-r.webp"),
   ...range(10).map((i) => "img/t" + (11 + i) + ".webp"),
 ];
+export const imageCount = imagePaths.length;
 function progressMessage(s) {
   offlineStatus = s;
   notify();
@@ -55,7 +57,7 @@ export async function checkOffline() {
             " / " +
             imagePaths.length +
             " 枚を保存済み"
-        : "全297問と原子量表を保存済みです。オフラインで演習できます。",
+        : "全" + questions.length + "問と原子量表を保存済みです。オフラインで演習できます。",
     );
     saved = imagePaths.length - left;
     available = !!left;

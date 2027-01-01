@@ -33,6 +33,7 @@ import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "./study.css";
 import { questions as all } from "./questions.js";
+import { compounds, drawings } from "./structures.js";
 import { colors, ink, art, diagram, range, icons } from "./art.js";
 import {
   cats,
@@ -59,8 +60,14 @@ import {
 import * as offline from "./pwa.js";
 type Question = (typeof all)[number];
 type Sheet = "sync" | "settings" | null;
-type Filter = { cat: number; topic: string; year: string; mode: number };
-const blank = { cat: -1, topic: "", year: "", mode: 0 };
+type Filter = {
+  exam: string;
+  cat: number;
+  topic: string;
+  year: string;
+  mode: number;
+};
+const blank = { exam: "all", cat: -1, topic: "", year: "", mode: 0 };
 const checks = [
   () => true,
   (x: Question) => !last(x),
@@ -164,7 +171,7 @@ function Summary({ miss, home }) {
     <Card padding={0} width="100%">
       <div className="summary">
         <div className="line">
-          <span>学習進捗</span>
+          <span>全体の学習進捗</span>
           <strong>{pct(done, all.length)}%</strong>
         </div>
         <Progress value={done} max={all.length} label="回答率" />
@@ -190,7 +197,36 @@ function Summary({ miss, home }) {
     </Card>
   );
 }
-function Subjects({ open }) {
+function inExam(exam: string) {
+  return all.filter(
+    (x) => exam === "all" || x.id.endsWith("-r") === (exam === "extra"),
+  );
+}
+function Exam({ value, change }) {
+  return (
+    <SegmentedControl
+      label="試験区分"
+      layout="fill"
+      value={value}
+      onChange={change}
+    >
+      <SegmentedControlItem value="all" label="両方" />
+      <SegmentedControlItem value="main" label="本試験" />
+      <SegmentedControlItem value="extra" label="追試験" />
+    </SegmentedControl>
+  );
+}
+const formulaSrc = (name: string) =>
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    drawings[name]
+      .replace("<svg ", "<svg width='1280' height='620' ")
+      .replace(
+        "<!-- END OF HEADER -->",
+        "<rect width='320' height='155' fill='white'/>",
+      ),
+  );
+function Subjects({ open, pool }) {
   return (
     <>
       <div className="line">
@@ -204,7 +240,7 @@ function Subjects({ open }) {
       </div>
       <div className="subjects">
         {cats.map((label, i) => {
-          const a = all.filter((x) => x.c === i),
+          const a = pool.filter((x) => x.c === i),
             done = a.filter(correct).length;
           return (
             <ClickableCard
@@ -260,7 +296,7 @@ function FilterSelect({ label, values, value, change, search = false }) {
 }
 function Catalog({ filter, setFilter, review, start, back }) {
   const { cat, topic, year, mode }: Filter = filter;
-  const eligible = all.filter((x) => cat < 0 || x.c === cat);
+  const eligible = inExam(filter.exam).filter((x) => cat < 0 || x.c === cat);
   const topics = [...new Set(eligible.map((x) => x.t))].sort((a, b) =>
     a.localeCompare(b, "ja"),
   );
@@ -299,6 +335,20 @@ function Catalog({ filter, setFilter, review, start, back }) {
           ))}
         </SegmentedControl>
       ) : null}
+      <Exam
+        value={filter.exam}
+        change={(exam) =>
+          change({
+            exam,
+            year: exam === "extra" && String(year) === "11" ? "" : year,
+            topic: inExam(exam).some(
+              (x) => (cat < 0 || x.c === cat) && x.t === topic,
+            )
+              ? topic
+              : "",
+          })
+        }
+      />
       <div className="filters">
         <FilterSelect
           label="分野"
@@ -319,7 +369,10 @@ function Catalog({ filter, setFilter, review, start, back }) {
           change={(v) => change({ year: v })}
           values={[
             ["", "全年度"],
-            ...range(10).map((i) => [20 - i, 2020 - i + "年"]),
+            ...range(filter.exam === "extra" ? 9 : 10).map((i) => [
+              20 - i,
+              2020 - i + "年",
+            ]),
           ]}
         />
         {review ? (
@@ -583,7 +636,11 @@ function Exercise({
               <Button
                 label="原子量表"
                 variant="secondary"
-                onClick={() => setMedia("t" + x.id.slice(0, 2))}
+                onClick={() =>
+                  setMedia(
+                    "t" + x.id.slice(0, 2) + (x.id.endsWith("-r") ? "-r" : ""),
+                  )
+                }
               />
               <IconButton
                 label="問題を拡大"
@@ -698,14 +755,40 @@ function Exercise({
                 />
                 <Heading level={3}>考え方</Heading>
                 <p>{x.e[0]}</p>
-                {diagram(x) && (
-                  <div dangerouslySetInnerHTML={{ __html: diagram(x) }} />
+                {compounds[x.id] ? (
+                  <section className="structures">
+                    <Heading level={4}>構造式</Heading>
+                    <small>
+                      元素記号のない線の端と折れ点が炭素です。炭素につく水素は省略しています。タップで拡大できます。
+                    </small>
+                    <div className="molecules">
+                      {compounds[x.id].map((name) => (
+                        <button
+                          key={name}
+                          onClick={() => setMedia(name)}
+                          aria-label={name + "の構造式を拡大"}
+                        >
+                          <img src={formulaSrc(name)} alt="" />
+                          <span>{name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ) : (
+                  !x.id.endsWith("-r") &&
+                  x.c !== 3 &&
+                  diagram(x) && (
+                    <div dangerouslySetInnerHTML={{ __html: diagram(x) }} />
+                  )
                 )}
-                {x.e.slice(1).map((s, i) => (
-                  <div className="formula" key={i}>
-                    {s}
-                  </div>
-                ))}
+                {x.e
+                  .slice(1)
+                  .flatMap((s) => s.split(/(?:　+|(?<=。))(?=[①-⑨])/u))
+                  .map((s, i) => (
+                    <div className="formula" key={i}>
+                      {s}
+                    </div>
+                  ))}
               </div>
             )}
           </Card>
@@ -743,8 +826,8 @@ function Exercise({
             if (!open) setMedia("");
           }}
           media={{
-            src: "img/" + media + ".webp",
-            alt: media === x.id ? x.t : "原子量表",
+            src: drawings[media] ? formulaSrc(media) : "img/" + media + ".webp",
+            alt: drawings[media] ? media : media === x.id ? x.t : "原子量表",
           }}
         />
       )}
@@ -905,11 +988,15 @@ function Settings({ setSheet, home }) {
       <p>
         問題画像と原子量表を保存します。アプリではホーム画面から起動して保存してください。
       </p>
-      <Progress value={offline.saved} max={307} label="保存状況" />
+      <Progress
+        value={offline.saved}
+        max={offline.imageCount}
+        label="保存状況"
+      />
       <small role="status">{offline.offlineStatus}</small>
       <Button
         variant="primary"
-        label="全問を保存（約16 MB）"
+        label="全問を保存（約29 MB）"
         isLoading={offline.downloading}
         isDisabled={!offline.available}
         onClick={offline.downloadAll}
@@ -992,8 +1079,14 @@ function App() {
     setQueue([]);
     scrollTop();
   }
+  function backToSubjects() {
+    setTab(0);
+    setCatalog(false);
+    setFilter({ ...blank, exam: filter.exam });
+    scrollTop();
+  }
   function open(cat: number) {
-    setFilter({ ...blank, cat });
+    setFilter({ ...blank, exam: filter.exam, cat });
     setCatalog(true);
     scrollTop();
   }
@@ -1006,7 +1099,11 @@ function App() {
   function leave() {
     if (quick) {
       setCatalog(true);
-      setFilter({ ...blank, mode: all.some((x) => !last(x)) ? 1 : 0 });
+      setFilter({
+        ...blank,
+        exam: filter.exam,
+        mode: pool.some((x) => !last(x)) ? 1 : 0,
+      });
     }
     returnId.current = queue[index].id;
     setQueue([]);
@@ -1019,7 +1116,8 @@ function App() {
       returnId.current = "";
     }
   }, [studying]);
-  const fresh = all.filter((x) => !last(x));
+  const pool = inExam(filter.exam);
+  const fresh = pool.filter((x) => !last(x));
   return (
     <div className="shell">
       {warning && <Banner status="warning" title={warning} />}
@@ -1065,7 +1163,7 @@ function App() {
                   label="分野に戻る"
                   variant="ghost"
                   icon={<Icon name="prev" />}
-                  onClick={() => home(0)}
+                  onClick={backToSubjects}
                 />
                 <Heading level={3}>{cats[filter.cat] || "全問題"}</Heading>
               </div>
@@ -1085,6 +1183,13 @@ function App() {
             )}
             {tab === 0 && !catalog ? (
               <>
+                <Exam
+                  value={filter.exam}
+                  change={(exam) => setFilter({ ...blank, exam })}
+                />
+                {filter.exam === "extra" && (
+                  <small>追試験　2012–2020年 ／ 260問</small>
+                )}
                 {fresh.length > 0 && (
                   <Button
                     variant="primary"
@@ -1095,7 +1200,7 @@ function App() {
                     onClick={() => start(fresh, 0, true)}
                   />
                 )}
-                <Subjects open={open} />
+                <Subjects open={open} pool={pool} />
               </>
             ) : tab === 2 ? (
               <Stats start={start} settings={() => setSheet("settings")} />
@@ -1105,14 +1210,14 @@ function App() {
                 setFilter={setFilter}
                 review={tab === 1}
                 start={start}
-                back={() => home(0)}
+                back={backToSubjects}
               />
             )}
           </main>
           <footer>
-            出典　大学入試センター試験 本試験　2011–2014 化学Ⅰ ／ 2015–2020 化学
+            出典　大学入試センター試験　2011–2014 化学Ⅰ ／ 2015–2020 化学
             <br />
-            選択大問を含む全297問。解説・図は本サイト独自のものです。
+            本試験297問と追試験260問（2012–2020年）の全557問。解説・図は本サイト独自のものです。
             <br />
             記録はこのブラウザに保存されます。Google同期で他の端末でも学習を続けられます。
             <br />

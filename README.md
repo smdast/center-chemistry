@@ -16,7 +16,15 @@ https://smdast.github.io/center-chemistry/
 
 questions.js に設問・正答・解説、img に年度・大問・解答番号に対応する画像、art.js に補助図を収録しています。GitHub Pages の main ブランチのルートから配信します。
 
-デザインに Astryx Neutral 0.7.17 を使用しています。ライセンスは ASTRYX-LICENSE.txt と fonts/figtree.LICENSE.txt を参照してください。
+React 19 と Astryx Core・Neutral 0.7.17 で画面を構成しています。設定の「外観」では自動・ライト・ダークを選択できます。選択はブラウザごとに記憶され、学習記録には含めません。問題画像は原本のままです。
+
+## ビルドと更新
+
+Node.js 22.12 以上で `npm ci`、`npm run build` の順に実行します。main.tsx と study.css が画面、sync.js と records.js が旧版互換の学習記録・同期、pwa.js がオフライン保存を担当します。template.html と sw.template.js から生成される index.html、sw.js と assets/ の配布ファイルをソースと一緒にコミットします。画像の保存領域は更新時も維持します。
+
+PWAの更新は、通信可能な状態で開いた後にすべてのタブとアプリを閉じて再度開くと有効になります。サイトデータを消去すると未同期の記録が失われます。
+
+ライセンスは ASTRYX-LICENSE.txt、THIRD-PARTY.txt と fonts/figtree.LICENSE.txt を参照してください。
 
 ## Google同期
 

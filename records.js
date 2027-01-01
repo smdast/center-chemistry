@@ -1,3 +1,4 @@
+import {questions} from './questions.js'
 // All input, including records from Drive, is normalized before rendering.
 function combine(...sources){
  const result={},ids=new Map(questions.map(q=>[q.id,q]))
@@ -29,3 +30,5 @@ function combine(...sources){
 function readRecords(k){return combine(JSON.parse(localStorage.getItem(k)||'{}'))}
 function unpack(data){if(data?.v!==1)throw Error('format');return combine(data.db)}
 function uid(){return crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
+
+export {readRecords,unpack,uid,combine}

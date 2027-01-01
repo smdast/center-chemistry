@@ -1,4 +1,4 @@
-const questions=[
+export const questions=[
  {
   "id": "11-1-1",
   "c": 1,

@@ -53,3 +53,5 @@ svg=cyclic?line('M110 35L160 12 210 35V95L160 118 110 95Z')+[[110,35],[160,12],[
 }
 return svg?`<svg class="diagram" viewBox="0 0 320 132" color="#24795e">${svg}</svg>`:''
 }
+
+export {range,art,diagram,colors,ink,icons}

@@ -1,4 +1,4 @@
-Astryx Neutral 0.7.17 (theme.css and fonts.css)
+Astryx Core and Astryx Neutral 0.7.17
 https://github.com/meta/astryx
 MIT License
 
